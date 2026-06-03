@@ -568,13 +568,33 @@ function showSubScreen(topKey, subPath) {
   syncNavUI();
 }
 
-function updateConfirmCounter() {
+function updateConfirmCounter(displayedItems) {
   const el = document.getElementById("itemsConfirmCounter");
   if (!el) return;
-  const total = currentItems.length;
-  const confirmed = confirmedInCategory.size;
-  el.textContent = confirmed + " / " + total + " items confirmed";
-  el.classList.toggle("visible", total > 0);
+  const items = displayedItems || currentItems;
+  const total = items.length;
+  if (total === 0) {
+    el.innerHTML = "";
+    el.classList.remove("visible");
+    return;
+  }
+  let stocked = 0;
+  for (const item of items) {
+    if (confirmedInCategory.has(item.name)) stocked++;
+  }
+  const unstocked = total - stocked;
+  el.innerHTML =
+    '<span class="stock-fraction in-stock">' +
+    stocked +
+    "/" +
+    total +
+    " in stock</span>" +
+    '<span class="stock-fraction unstocked">' +
+    unstocked +
+    "/" +
+    total +
+    " need restocking</span>";
+  el.classList.add("visible");
 }
 
 function showItemsScreen(label, topKey, subPath, scrollToName) {
@@ -602,7 +622,6 @@ function showItemsScreen(label, topKey, subPath, scrollToName) {
   const searchInput = document.getElementById("searchInput");
   if (searchInput) searchInput.value = "";
   renderItems(currentItems);
-  updateConfirmCounter();
 
   document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
   document.getElementById("screen-items").classList.add("active");
@@ -649,7 +668,19 @@ function toggleItemConfirmed(itemName, card) {
   if (confirmedInCategory.has(itemName)) confirmedInCategory.delete(itemName);
   else confirmedInCategory.add(itemName);
   applyStockState(card, confirmedInCategory.has(itemName));
-  updateConfirmCounter();
+  const q = document.getElementById("searchInput")?.value.toLowerCase().trim();
+  if (q) {
+    updateConfirmCounter(
+      currentItems.filter(
+        (i) =>
+          i.name.toLowerCase().includes(q) ||
+          (i.location && i.location.toLowerCase().includes(q)) ||
+          (i.unit && i.unit.toLowerCase().includes(q))
+      )
+    );
+  } else {
+    updateConfirmCounter(currentItems);
+  }
 }
 
 function renderItems(items) {
@@ -659,7 +690,7 @@ function renderItems(items) {
 
   if (items.length === 0) {
     none.style.display = "block";
-    updateConfirmCounter();
+    updateConfirmCounter(items);
     return;
   }
   none.style.display = "none";
@@ -710,7 +741,7 @@ function renderItems(items) {
     grid.appendChild(card);
   });
 
-  updateConfirmCounter();
+  updateConfirmCounter(items);
 }
 
 function filterItems() {

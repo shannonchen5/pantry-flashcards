@@ -463,18 +463,32 @@
 
   .items-confirm-counter {
     display: none;
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--stock-ok-dark);
-    background: var(--stock-ok-light);
-    padding: 8px 14px;
-    border-radius: 20px;
+    gap: 10px;
+    flex-wrap: wrap;
     margin-bottom: 16px;
-    width: fit-content;
   }
 
   .items-confirm-counter.visible {
-    display: inline-block;
+    display: inline-flex;
+  }
+
+  .items-confirm-counter .stock-fraction {
+    font-size: 14px;
+    font-weight: 600;
+    padding: 8px 14px;
+    border-radius: 20px;
+    line-height: 1.2;
+  }
+
+  .items-confirm-counter .stock-fraction.in-stock {
+    color: var(--stock-ok-dark);
+    background: var(--stock-ok-light);
+  }
+
+  .items-confirm-counter .stock-fraction.unstocked {
+    color: var(--stock-low-dark);
+    background: var(--stock-low-light);
+    border: 1px solid var(--stock-low-border);
   }
 
   .items-grid .item-card:hover {
