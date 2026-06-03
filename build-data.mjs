@@ -113,6 +113,8 @@ function iconFor(label) {
     "alcohol & cooking liquids": "🍷",
     "sweets & toppings": "🍬",
     sweets: "🍬",
+    oreos: "🍪",
+    syrups: "🍯",
     bread: "🍞",
     oils: "🫗",
     supplies: "📦",
@@ -131,7 +133,10 @@ function iconFor(label) {
   return map[key] || "📦";
 }
 
-function mapToOldFoodKey(subLabel) {
+function mapToOldFoodKey(subLabel, itemName = "") {
+  const name = itemName.toLowerCase();
+  if (/fried onion/.test(name)) return "condiments-sauces";
+
   const s = subLabel.toLowerCase();
   if (s.includes("faux meat")) return "faux-meats";
   if (s.includes("faux cheese")) return "faux-cheeses";
@@ -284,16 +289,152 @@ function buildFoodTypeSubs(locations) {
   for (const loc of Object.values(locations)) {
     for (const [a8SubKey, a8Sub] of Object.entries(loc.subcategories)) {
       if (isPreppedItem("", a8Sub.label)) continue;
-      const oldKey = mapToOldFoodKey(a8Sub.label);
-      if (!oldKey || !foodSubs[oldKey]) continue;
-      for (const item of a8Sub.items) {
-        if (isPreppedItem(item.name, a8Sub.label)) continue;
-        addToNestedBucket(foodSubs[oldKey], a8SubKey, a8Sub.label, item, seenPerOld[oldKey]);
+        for (const item of a8Sub.items) {
+          if (isPreppedItem(item.name, a8Sub.label)) continue;
+          const oldKey = mapToOldFoodKey(a8Sub.label, item.name);
+          if (!oldKey || !foodSubs[oldKey]) continue;
+          addToNestedBucket(foodSubs[oldKey], a8SubKey, a8Sub.label, item, seenPerOld[oldKey]);
       }
     }
   }
 
   return foodSubs;
+}
+
+const BOUGHT_CARB_BUCKETS = [
+  { key: "bread", label: "Bread", icon: "🍞" },
+  { key: "potatoes", label: "Potatoes", icon: "🥔" },
+  { key: "pasta", label: "Pasta", icon: "🍝" },
+  { key: "other", label: "Other", icon: "📦" },
+];
+
+function classifyBoughtCarbItem(item, sourceKey, sourceLabel) {
+  const name = item.name.toLowerCase();
+  const src = `${sourceKey} ${sourceLabel}`.toLowerCase();
+
+  if (/rice/.test(name) || /tortilla/.test(name)) return "other";
+  if (/fries|potato wedge|potato wedges/.test(name) || /\bpotato\b/.test(name)) return "potatoes";
+  if (/bread|bun|toast|roll|bagel|brioche/.test(name) || src === "bread") return "bread";
+  if (/pasta|lasagna|elbow|macaroni|noodle|spaghetti/.test(name) || src.includes("pasta")) return "pasta";
+  return "other";
+}
+
+const CONDIMENT_BUCKETS = [
+  { key: "condiments", label: "Condiments", icon: "🫙" },
+  { key: "sauces", label: "Sauces", icon: "🫙" },
+  { key: "dairy-alternatives", label: "Dairy alternatives", icon: "🥛" },
+];
+
+function classifyCondimentItem(item, sourceKey, sourceLabel) {
+  const name = item.name.toLowerCase();
+  const src = `${sourceKey} ${sourceLabel}`.toLowerCase();
+
+  if (/miso|pesto|relish|ketchup|sambal|chili crisp|cornstarch|fried onion/.test(name)) return "condiments";
+  if (
+    /oat milk|vegenaise|vegan mayo|vegan ranch|\bbutter\b|cream|plant-based/.test(name) ||
+    (src.includes("dairy") && !/miso|pesto|relish/.test(name))
+  ) {
+    return "dairy-alternatives";
+  }
+  if (
+    /\bsauce\b|sriracha|bbq|sweet chili|bulgogi|cholula|peri peri|browning sauce|worcestershire|mushroom sauce|teriyaki|marinara/.test(
+      name
+    ) ||
+    (src.includes("sauce") && !src.includes("dairy"))
+  ) {
+    return "sauces";
+  }
+  return "condiments";
+}
+
+/** Food Type › Condiments & sauces → condiments, sauces, dairy alternatives. */
+function reorganizeCondimentsSubs(categories) {
+  const group = categories["condiments-sauces"];
+  if (!group?.subcategories) return;
+
+  const buckets = Object.fromEntries(
+    CONDIMENT_BUCKETS.map((b) => [b.key, { label: b.label, icon: b.icon, items: [] }])
+  );
+  const seen = Object.fromEntries(CONDIMENT_BUCKETS.map((b) => [b.key, new Set()]));
+
+  for (const [subKey, sub] of Object.entries(group.subcategories)) {
+    for (const item of sub.items || []) {
+      const bucketKey = classifyCondimentItem(item, subKey, sub.label);
+      const dedupe = item.name.toLowerCase();
+      if (seen[bucketKey].has(dedupe)) continue;
+      seen[bucketKey].add(dedupe);
+      buckets[bucketKey].items.push({ ...item });
+    }
+  }
+
+  group.subcategories = Object.fromEntries(CONDIMENT_BUCKETS.map((b) => [b.key, buckets[b.key]]));
+}
+
+/** Carbs category uses bread, potatoes, pasta, and other (not sheet subcategory names). */
+function reorganizeCarbsSubs(categories) {
+  const carbs = categories.carbs;
+  if (!carbs?.subcategories) return;
+
+  const buckets = Object.fromEntries(
+    BOUGHT_CARB_BUCKETS.map((b) => [b.key, { label: b.label, icon: b.icon, items: [] }])
+  );
+  const seen = Object.fromEntries(BOUGHT_CARB_BUCKETS.map((b) => [b.key, new Set()]));
+
+  for (const [subKey, sub] of Object.entries(carbs.subcategories)) {
+    for (const item of sub.items || []) {
+      const bucketKey = classifyBoughtCarbItem(item, subKey, sub.label);
+      const dedupe = item.name.toLowerCase();
+      if (seen[bucketKey].has(dedupe)) continue;
+      seen[bucketKey].add(dedupe);
+      buckets[bucketKey].items.push({ ...item });
+    }
+  }
+
+  carbs.subcategories = Object.fromEntries(
+    BOUGHT_CARB_BUCKETS.map((b) => [b.key, buckets[b.key]])
+  );
+}
+
+const SWEETS_BUCKETS = [
+  { key: "oreos", label: "Oreos", icon: "🍪" },
+  { key: "syrups", label: "Syrups", icon: "🍯" },
+];
+
+function classifySweetsItem(item) {
+  const name = item.name.toLowerCase();
+  if (/oreo/.test(name)) return "oreos";
+  if (/syrup/.test(name)) return "syrups";
+  return "oreos";
+}
+
+/** Sweets → oreos and syrups (not sheet subcategory names). */
+function reorganizeSweetsSubs(categories) {
+  const sweets = categories.sweets;
+  if (!sweets) return;
+
+  const buckets = Object.fromEntries(
+    SWEETS_BUCKETS.map((b) => [b.key, { label: b.label, icon: b.icon, items: [] }])
+  );
+  const seen = Object.fromEntries(SWEETS_BUCKETS.map((b) => [b.key, new Set()]));
+
+  const sources = sweets.subcategories
+    ? Object.values(sweets.subcategories)
+    : sweets.items
+      ? [{ items: sweets.items }]
+      : [];
+
+  for (const sub of sources) {
+    for (const item of sub.items || []) {
+      const bucketKey = classifySweetsItem(item);
+      const dedupe = item.name.toLowerCase();
+      if (seen[bucketKey].has(dedupe)) continue;
+      seen[bucketKey].add(dedupe);
+      buckets[bucketKey].items.push({ ...item });
+    }
+  }
+
+  sweets.subcategories = Object.fromEntries(SWEETS_BUCKETS.map((b) => [b.key, buckets[b.key]]));
+  delete sweets.items;
 }
 
 function buildBoughtPreppedSubs(locations) {
@@ -320,7 +461,7 @@ function buildBoughtPreppedSubs(locations) {
           }
           continue;
         }
-        const oldKey = mapToOldFoodKey(a8Sub.label);
+        const oldKey = mapToOldFoodKey(a8Sub.label, item.name);
         if (!oldKey || !boughtOld[oldKey]) continue;
         addToNestedBucket(boughtOld[oldKey], a8SubKey, a8Sub.label, item, seenPerOld[oldKey]);
       }
@@ -336,8 +477,16 @@ function buildBoughtPreppedSubs(locations) {
 const content = fs.readFileSync(CSV_PATH, "utf8");
 const rows = parseCsv(content);
 const locationSubs = parseAssignment8(rows);
-const foodSubs = flattenFoodTrees(buildFoodTypeSubs(locationSubs));
+const foodSubs = buildFoodTypeSubs(locationSubs);
+reorganizeCondimentsSubs(foodSubs);
+reorganizeCarbsSubs(foodSubs);
+reorganizeSweetsSubs(foodSubs);
+flattenFoodTrees(foodSubs);
+
 const boughtSubs = buildBoughtPreppedSubs(locationSubs);
+reorganizeCondimentsSubs(boughtSubs.bought.subcategories);
+reorganizeCarbsSubs(boughtSubs.bought.subcategories);
+reorganizeSweetsSubs(boughtSubs.bought.subcategories);
 flattenFoodTrees(boughtSubs.bought.subcategories);
 
 const DATA = {

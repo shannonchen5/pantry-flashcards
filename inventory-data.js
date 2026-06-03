@@ -224,9 +224,25 @@ const DATA = {
         "label": "Carbs",
         "icon": "🍞",
         "subcategories": {
-          "carbs": {
-            "label": "Carbs",
+          "bread": {
+            "label": "Bread",
             "icon": "🍞",
+            "items": [
+              {
+                "name": "Texas Toast",
+                "unit": "Bags",
+                "location": "Walk-in Freezer"
+              },
+              {
+                "name": "Brioche Buns",
+                "unit": "Packs",
+                "location": "Kitchen Dry Storage"
+              }
+            ]
+          },
+          "potatoes": {
+            "label": "Potatoes",
+            "icon": "🥔",
             "items": [
               {
                 "name": "Shoestring Fries",
@@ -247,38 +263,6 @@ const DATA = {
                 "name": "Potato Wedges",
                 "unit": "Boxes",
                 "location": "Walk-in Freezer · Kitchen Freezer"
-              },
-              {
-                "name": "Texas Toast",
-                "unit": "Bags",
-                "location": "Walk-in Freezer"
-              }
-            ]
-          },
-          "dry-carbs": {
-            "label": "Dry Carbs",
-            "icon": "🍞",
-            "items": [
-              {
-                "name": "Tortilla Land Uncooked Tortilla",
-                "unit": "Packs",
-                "location": "Walk-in Fridge"
-              },
-              {
-                "name": "Rice (raw)",
-                "unit": "Bag",
-                "location": "Walk-in Fridge"
-              }
-            ]
-          },
-          "bread": {
-            "label": "Bread",
-            "icon": "🍞",
-            "items": [
-              {
-                "name": "Brioche Buns",
-                "unit": "Packs",
-                "location": "Kitchen Dry Storage"
               }
             ]
           },
@@ -297,83 +281,81 @@ const DATA = {
                 "location": "Dry Storage"
               }
             ]
+          },
+          "other": {
+            "label": "Other",
+            "icon": "📦",
+            "items": [
+              {
+                "name": "Tortilla Land Uncooked Tortilla",
+                "unit": "Packs",
+                "location": "Walk-in Fridge"
+              },
+              {
+                "name": "Rice (raw)",
+                "unit": "Bag",
+                "location": "Walk-in Fridge"
+              }
+            ]
           }
         }
       },
       "sweets": {
         "label": "Sweets",
         "icon": "🍬",
-        "items": [
-          {
-            "name": "Oreos",
-            "unit": "Packs",
-            "location": "Kitchen Dry Storage"
+        "subcategories": {
+          "oreos": {
+            "label": "Oreos",
+            "icon": "🍪",
+            "items": [
+              {
+                "name": "Oreos",
+                "unit": "Packs",
+                "location": "Kitchen Dry Storage"
+              },
+              {
+                "name": "Mint Oreos",
+                "unit": "Packs",
+                "location": "Kitchen Dry Storage"
+              }
+            ]
           },
-          {
-            "name": "Mint Oreos",
-            "unit": "Packs",
-            "location": "Kitchen Dry Storage"
-          },
-          {
-            "name": "Raspberry Syrup",
-            "unit": "Bottles",
-            "location": "Kitchen Dry Storage"
-          },
-          {
-            "name": "Strawberry Syrup",
-            "unit": "Bottles",
-            "location": "Kitchen Dry Storage"
-          },
-          {
-            "name": "Chocolate Syrup",
-            "unit": "Bottles",
-            "location": "Kitchen Dry Storage"
-          },
-          {
-            "name": "Maple Syrup",
-            "unit": "Bottles",
-            "location": "Kitchen Dry Storage"
-          },
-          {
-            "name": "Fried Onion Pieces",
-            "unit": "Packs",
-            "location": "Kitchen Dry Storage"
+          "syrups": {
+            "label": "Syrups",
+            "icon": "🍯",
+            "items": [
+              {
+                "name": "Raspberry Syrup",
+                "unit": "Bottles",
+                "location": "Kitchen Dry Storage"
+              },
+              {
+                "name": "Strawberry Syrup",
+                "unit": "Bottles",
+                "location": "Kitchen Dry Storage"
+              },
+              {
+                "name": "Chocolate Syrup",
+                "unit": "Bottles",
+                "location": "Kitchen Dry Storage"
+              },
+              {
+                "name": "Maple Syrup",
+                "unit": "Bottles",
+                "location": "Kitchen Dry Storage"
+              }
+            ]
           }
-        ]
+        }
       },
       "condiments-sauces": {
         "label": "Condiments & sauces",
         "icon": "🫙",
         "subcategories": {
-          "condiments-dairy-alternatives": {
-            "label": "Condiments & Dairy Alternatives",
+          "condiments": {
+            "label": "Condiments",
             "icon": "🫙",
             "items": [
-              {
-                "name": "Vegenaise Vegan Mayo",
-                "unit": "Gallons",
-                "location": "Walk-in Fridge"
-              },
-              {
-                "name": "Vegan Ranch",
-                "unit": "Gallons",
-                "location": "Walk-in Fridge"
-              },
-              {
-                "name": "Oat Milk",
-                "unit": "Containers",
-                "location": "Walk-in Fridge"
-              },
-              {
-                "name": "Butter",
-                "unit": "Containers",
-                "location": "Walk-in Fridge"
-              },
-              {
-                "name": "Countrycrock Plant-Based Cream",
-                "unit": "Units",
-                "location": "Walk-in Fridge"
-              },
               {
                 "name": "Miso Paste",
                 "unit": "Containers",
@@ -388,22 +370,6 @@ const DATA = {
                 "name": "Dill Relish",
                 "unit": "Containers",
                 "location": "Walk-in Fridge"
-              }
-            ]
-          },
-          "condiments": {
-            "label": "Condiments",
-            "icon": "🫙",
-            "items": [
-              {
-                "name": "Miso Paste",
-                "unit": "Containers",
-                "location": "Walk-in Fridge · Deli Fridge"
-              },
-              {
-                "name": "Pesto",
-                "unit": "Jars",
-                "location": "Walk-in Fridge · Deli Fridge"
               },
               {
                 "name": "Ketchup Packets",
@@ -424,11 +390,16 @@ const DATA = {
                 "name": "Cornstarch",
                 "unit": "Containers",
                 "location": "Kitchen Dry Storage · Dry Storage"
+              },
+              {
+                "name": "Fried Onion Pieces",
+                "unit": "Packs",
+                "location": "Kitchen Dry Storage"
               }
             ]
           },
-          "sauces-condiments": {
-            "label": "Sauces & Condiments",
+          "sauces": {
+            "label": "Sauces",
             "icon": "🫙",
             "items": [
               {
@@ -462,11 +433,6 @@ const DATA = {
                 "location": "Kitchen Dry Storage"
               },
               {
-                "name": "Chili Crisp",
-                "unit": "Jars",
-                "location": "Kitchen Dry Storage · Dry Storage"
-              },
-              {
                 "name": "Browning Sauce",
                 "unit": "Bottles",
                 "location": "Kitchen Dry Storage"
@@ -480,6 +446,37 @@ const DATA = {
                 "name": "Mushroom Sauce",
                 "unit": "Bottles",
                 "location": "Kitchen Dry Storage"
+              }
+            ]
+          },
+          "dairy-alternatives": {
+            "label": "Dairy alternatives",
+            "icon": "🥛",
+            "items": [
+              {
+                "name": "Vegenaise Vegan Mayo",
+                "unit": "Gallons",
+                "location": "Walk-in Fridge"
+              },
+              {
+                "name": "Vegan Ranch",
+                "unit": "Gallons",
+                "location": "Walk-in Fridge"
+              },
+              {
+                "name": "Oat Milk",
+                "unit": "Containers",
+                "location": "Walk-in Fridge"
+              },
+              {
+                "name": "Butter",
+                "unit": "Containers",
+                "location": "Walk-in Fridge"
+              },
+              {
+                "name": "Countrycrock Plant-Based Cream",
+                "unit": "Units",
+                "location": "Walk-in Fridge"
               }
             ]
           }
@@ -2606,9 +2603,25 @@ const DATA = {
             "label": "Carbs",
             "icon": "🍞",
             "subcategories": {
-              "carbs": {
-                "label": "Carbs",
+              "bread": {
+                "label": "Bread",
                 "icon": "🍞",
+                "items": [
+                  {
+                    "name": "Texas Toast",
+                    "unit": "Bags",
+                    "location": "Walk-in Freezer"
+                  },
+                  {
+                    "name": "Brioche Buns",
+                    "unit": "Packs",
+                    "location": "Kitchen Dry Storage"
+                  }
+                ]
+              },
+              "potatoes": {
+                "label": "Potatoes",
+                "icon": "🥔",
                 "items": [
                   {
                     "name": "Shoestring Fries",
@@ -2629,38 +2642,6 @@ const DATA = {
                     "name": "Potato Wedges",
                     "unit": "Boxes",
                     "location": "Walk-in Freezer · Kitchen Freezer"
-                  },
-                  {
-                    "name": "Texas Toast",
-                    "unit": "Bags",
-                    "location": "Walk-in Freezer"
-                  }
-                ]
-              },
-              "dry-carbs": {
-                "label": "Dry Carbs",
-                "icon": "🍞",
-                "items": [
-                  {
-                    "name": "Tortilla Land Uncooked Tortilla",
-                    "unit": "Packs",
-                    "location": "Walk-in Fridge"
-                  },
-                  {
-                    "name": "Rice (raw)",
-                    "unit": "Bag",
-                    "location": "Walk-in Fridge"
-                  }
-                ]
-              },
-              "bread": {
-                "label": "Bread",
-                "icon": "🍞",
-                "items": [
-                  {
-                    "name": "Brioche Buns",
-                    "unit": "Packs",
-                    "location": "Kitchen Dry Storage"
                   }
                 ]
               },
@@ -2679,83 +2660,81 @@ const DATA = {
                     "location": "Dry Storage"
                   }
                 ]
+              },
+              "other": {
+                "label": "Other",
+                "icon": "📦",
+                "items": [
+                  {
+                    "name": "Tortilla Land Uncooked Tortilla",
+                    "unit": "Packs",
+                    "location": "Walk-in Fridge"
+                  },
+                  {
+                    "name": "Rice (raw)",
+                    "unit": "Bag",
+                    "location": "Walk-in Fridge"
+                  }
+                ]
               }
             }
           },
           "sweets": {
             "label": "Sweets",
             "icon": "🍬",
-            "items": [
-              {
-                "name": "Oreos",
-                "unit": "Packs",
-                "location": "Kitchen Dry Storage"
+            "subcategories": {
+              "oreos": {
+                "label": "Oreos",
+                "icon": "🍪",
+                "items": [
+                  {
+                    "name": "Oreos",
+                    "unit": "Packs",
+                    "location": "Kitchen Dry Storage"
+                  },
+                  {
+                    "name": "Mint Oreos",
+                    "unit": "Packs",
+                    "location": "Kitchen Dry Storage"
+                  }
+                ]
               },
-              {
-                "name": "Mint Oreos",
-                "unit": "Packs",
-                "location": "Kitchen Dry Storage"
-              },
-              {
-                "name": "Raspberry Syrup",
-                "unit": "Bottles",
-                "location": "Kitchen Dry Storage"
-              },
-              {
-                "name": "Strawberry Syrup",
-                "unit": "Bottles",
-                "location": "Kitchen Dry Storage"
-              },
-              {
-                "name": "Chocolate Syrup",
-                "unit": "Bottles",
-                "location": "Kitchen Dry Storage"
-              },
-              {
-                "name": "Maple Syrup",
-                "unit": "Bottles",
-                "location": "Kitchen Dry Storage"
-              },
-              {
-                "name": "Fried Onion Pieces",
-                "unit": "Packs",
-                "location": "Kitchen Dry Storage"
+              "syrups": {
+                "label": "Syrups",
+                "icon": "🍯",
+                "items": [
+                  {
+                    "name": "Raspberry Syrup",
+                    "unit": "Bottles",
+                    "location": "Kitchen Dry Storage"
+                  },
+                  {
+                    "name": "Strawberry Syrup",
+                    "unit": "Bottles",
+                    "location": "Kitchen Dry Storage"
+                  },
+                  {
+                    "name": "Chocolate Syrup",
+                    "unit": "Bottles",
+                    "location": "Kitchen Dry Storage"
+                  },
+                  {
+                    "name": "Maple Syrup",
+                    "unit": "Bottles",
+                    "location": "Kitchen Dry Storage"
+                  }
+                ]
               }
-            ]
+            }
           },
           "condiments-sauces": {
             "label": "Condiments & sauces",
             "icon": "🫙",
             "subcategories": {
-              "condiments-dairy-alternatives": {
-                "label": "Condiments & Dairy Alternatives",
+              "condiments": {
+                "label": "Condiments",
                 "icon": "🫙",
                 "items": [
-                  {
-                    "name": "Vegenaise Vegan Mayo",
-                    "unit": "Gallons",
-                    "location": "Walk-in Fridge"
-                  },
-                  {
-                    "name": "Vegan Ranch",
-                    "unit": "Gallons",
-                    "location": "Walk-in Fridge"
-                  },
-                  {
-                    "name": "Oat Milk",
-                    "unit": "Containers",
-                    "location": "Walk-in Fridge"
-                  },
-                  {
-                    "name": "Butter",
-                    "unit": "Containers",
-                    "location": "Walk-in Fridge"
-                  },
-                  {
-                    "name": "Countrycrock Plant-Based Cream",
-                    "unit": "Units",
-                    "location": "Walk-in Fridge"
-                  },
                   {
                     "name": "Miso Paste",
                     "unit": "Containers",
@@ -2770,22 +2749,6 @@ const DATA = {
                     "name": "Dill Relish",
                     "unit": "Containers",
                     "location": "Walk-in Fridge"
-                  }
-                ]
-              },
-              "condiments": {
-                "label": "Condiments",
-                "icon": "🫙",
-                "items": [
-                  {
-                    "name": "Miso Paste",
-                    "unit": "Containers",
-                    "location": "Walk-in Fridge · Deli Fridge"
-                  },
-                  {
-                    "name": "Pesto",
-                    "unit": "Jars",
-                    "location": "Walk-in Fridge · Deli Fridge"
                   },
                   {
                     "name": "Ketchup Packets",
@@ -2806,11 +2769,16 @@ const DATA = {
                     "name": "Cornstarch",
                     "unit": "Containers",
                     "location": "Kitchen Dry Storage · Dry Storage"
+                  },
+                  {
+                    "name": "Fried Onion Pieces",
+                    "unit": "Packs",
+                    "location": "Kitchen Dry Storage"
                   }
                 ]
               },
-              "sauces-condiments": {
-                "label": "Sauces & Condiments",
+              "sauces": {
+                "label": "Sauces",
                 "icon": "🫙",
                 "items": [
                   {
@@ -2844,11 +2812,6 @@ const DATA = {
                     "location": "Kitchen Dry Storage"
                   },
                   {
-                    "name": "Chili Crisp",
-                    "unit": "Jars",
-                    "location": "Kitchen Dry Storage · Dry Storage"
-                  },
-                  {
                     "name": "Browning Sauce",
                     "unit": "Bottles",
                     "location": "Kitchen Dry Storage"
@@ -2862,6 +2825,37 @@ const DATA = {
                     "name": "Mushroom Sauce",
                     "unit": "Bottles",
                     "location": "Kitchen Dry Storage"
+                  }
+                ]
+              },
+              "dairy-alternatives": {
+                "label": "Dairy alternatives",
+                "icon": "🥛",
+                "items": [
+                  {
+                    "name": "Vegenaise Vegan Mayo",
+                    "unit": "Gallons",
+                    "location": "Walk-in Fridge"
+                  },
+                  {
+                    "name": "Vegan Ranch",
+                    "unit": "Gallons",
+                    "location": "Walk-in Fridge"
+                  },
+                  {
+                    "name": "Oat Milk",
+                    "unit": "Containers",
+                    "location": "Walk-in Fridge"
+                  },
+                  {
+                    "name": "Butter",
+                    "unit": "Containers",
+                    "location": "Walk-in Fridge"
+                  },
+                  {
+                    "name": "Countrycrock Plant-Based Cream",
+                    "unit": "Units",
+                    "location": "Walk-in Fridge"
                   }
                 ]
               }

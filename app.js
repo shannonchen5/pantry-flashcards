@@ -14,6 +14,9 @@ const PALETTE = ["coral", "amber", "teal", "plum", "sky", "rose", "lime", "terra
 const canHoverPreview = window.matchMedia("(hover: hover)").matches;
 const isCoarsePointer = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
 const PREVIEW_EXT_MAX_H = 220;
+const PREVIEW_HIDE_MS = 350;
+const PREVIEW_ZONE_PAD = 12;
+const PREVIEW_PAGE_MARGIN = 48;
 
 function escapeHtml(s) {
   return String(s)
@@ -132,6 +135,45 @@ function getSubGroup(topKey, subPath) {
   return resolveNode(topKey, subPath).subcategories || {};
 }
 
+/** Skip screens when each level has only one subcategory; stop at items or a multi-choice level. */
+function descendToDestination(topKey, startPath) {
+  let path = startPath.slice();
+  let node = resolveNode(topKey, path);
+
+  while (node.subcategories) {
+    const entries = Object.entries(node.subcategories);
+    if (entries.length !== 1) break;
+    const [key, child] = entries[0];
+    path.push(key);
+    node = child;
+  }
+
+  if (node.items && !node.subcategories) {
+    return { type: "items", path, label: node.label };
+  }
+
+  return {
+    type: "sub",
+    path,
+    label: path.length ? node.label : DATA[topKey].label,
+  };
+}
+
+function proceedFromPath(topKey, subPath) {
+  const dest = descendToDestination(topKey, subPath);
+
+  if (dest.type === "items") {
+    navStack.push({ screen: "items", topKey, subPath: dest.path, label: dest.label });
+    buildBreadcrumb();
+    showItemsScreen(dest.label, topKey, dest.path);
+    return;
+  }
+
+  navStack.push({ screen: "sub", topKey, subPath: dest.path, label: dest.label });
+  buildBreadcrumb();
+  showSubScreen(topKey, dest.path);
+}
+
 function subScreenSubtitle(topKey, subPath) {
   if (subPath.length === 0) return DATA[topKey].subtitle;
   if (topKey === "location" && subPath.length === 1) {
@@ -182,11 +224,27 @@ function clearPreviewPageExtension() {
   document.body.style.paddingBottom = "";
 }
 
-function applyPreviewPageExtension(anchor, extH) {
-  clearPreviewPageExtension();
+function syncPreviewPosition(anchor, pop) {
   const rect = anchor.getBoundingClientRect();
-  const dropBottom = rect.bottom - 1 + extH;
-  const overflow = Math.ceil(dropBottom - window.innerHeight + 24);
+  let left = rect.left + window.scrollX;
+  const width = rect.width;
+  const top = rect.bottom + window.scrollY - 1;
+
+  if (left + width > window.innerWidth - 8) left = window.innerWidth - width - 8 + window.scrollX;
+  if (left < 8) left = 8 + window.scrollX;
+
+  pop.style.width = width + "px";
+  pop.style.top = top + "px";
+  pop.style.left = left + "px";
+}
+
+/** Extra page height so the document can scroll and reveal the full dropdown. */
+function applyPreviewPageExtension(pop) {
+  clearPreviewPageExtension();
+  if (!pop?.classList.contains("visible")) return;
+
+  const popRect = pop.getBoundingClientRect();
+  const overflow = Math.ceil(popRect.bottom - window.innerHeight + PREVIEW_PAGE_MARGIN);
   if (overflow <= 0) return;
 
   document.body.style.paddingBottom = overflow + "px";
@@ -201,7 +259,7 @@ function cancelHidePreview() {
 
 function scheduleHidePreview() {
   cancelHidePreview();
-  previewHideTimer = setTimeout(hideCategoryPreview, 150);
+  previewHideTimer = setTimeout(hideCategoryPreview, PREVIEW_HIDE_MS);
 }
 
 function hideCategoryPreview() {
@@ -240,20 +298,11 @@ function showCategoryPreview(anchor, sub) {
   pop.setAttribute("aria-hidden", "false");
   pop.style.visibility = "hidden";
 
-  const rect = anchor.getBoundingClientRect();
-  const width = rect.width;
-  let left = rect.left;
-  const top = rect.bottom;
   const extH = PREVIEW_EXT_MAX_H;
 
-  if (left + width > window.innerWidth - 8) left = window.innerWidth - width - 8;
-  if (left < 8) left = 8;
-
-  pop.style.width = width + "px";
   pop.style.height = extH + "px";
   pop.style.maxHeight = extH + "px";
-  pop.style.top = top + "px";
-  pop.style.left = left + "px";
+  syncPreviewPosition(anchor, pop);
   pop.style.visibility = "visible";
 
   if (activePreviewCard && activePreviewCard !== anchor) {
@@ -280,21 +329,77 @@ function layoutPreviewScroll(pop, boxHeight, anchor) {
     scroll.style.overflowY = "scroll";
     scroll.scrollTop = 0;
 
-    if (anchor) applyPreviewPageExtension(anchor, boxHeight);
+    if (anchor) {
+      syncPreviewPosition(anchor, pop);
+      applyPreviewPageExtension(pop);
+    }
   };
 
   requestAnimationFrame(() => requestAnimationFrame(apply));
 }
 
-function isPointerOverPreview(clientX, clientY) {
+function onPreviewViewportChange() {
   const pop = document.getElementById("categoryPreview");
+  if (!pop?.classList.contains("visible") || !activePreviewCard) return;
+  syncPreviewPosition(activePreviewCard, pop);
+  applyPreviewPageExtension(pop);
+}
+
+function isPointInRect(clientX, clientY, rect, pad) {
+  return (
+    clientX >= rect.left - pad &&
+    clientX <= rect.right + pad &&
+    clientY >= rect.top - pad &&
+    clientY <= rect.bottom + pad
+  );
+}
+
+/** True while pointer is on the card, the dropdown, or the gap between them. */
+function isPointerInPreviewZone(clientX, clientY) {
+  if (!activePreviewCard) return false;
+
+  const cardRect = activePreviewCard.getBoundingClientRect();
+  const pop = document.getElementById("categoryPreview");
+  const pad = PREVIEW_ZONE_PAD;
+
+  if (isPointInRect(clientX, clientY, cardRect, pad)) return true;
   if (!pop?.classList.contains("visible")) return false;
-  const r = pop.getBoundingClientRect();
-  return clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom;
+
+  const popRect = pop.getBoundingClientRect();
+  if (isPointInRect(clientX, clientY, popRect, pad)) return true;
+
+  const bridgeTop = Math.min(cardRect.bottom, popRect.top) - pad;
+  const bridgeBottom = Math.max(cardRect.bottom, popRect.top) + pad;
+  const bridgeLeft = Math.min(cardRect.left, popRect.left) - pad;
+  const bridgeRight = Math.max(cardRect.right, popRect.right) + pad;
+
+  return (
+    clientX >= bridgeLeft &&
+    clientX <= bridgeRight &&
+    clientY >= bridgeTop &&
+    clientY <= bridgeBottom
+  );
+}
+
+function pointerMovingToPreviewTarget(relatedTarget) {
+  if (!relatedTarget) return false;
+  const pop = document.getElementById("categoryPreview");
+  if (pop && (pop === relatedTarget || pop.contains(relatedTarget))) return true;
+  if (activePreviewCard && (activePreviewCard === relatedTarget || activePreviewCard.contains(relatedTarget))) {
+    return true;
+  }
+  return false;
 }
 
 function cardPreviewLeaveHandler(e) {
-  if (isPointerOverPreview(e.clientX, e.clientY)) return;
+  if (pointerMovingToPreviewTarget(e.relatedTarget)) return;
+  if (e.clientX !== 0 && e.clientY !== 0 && isPointerInPreviewZone(e.clientX, e.clientY)) return;
+  scheduleHidePreview();
+}
+
+function popPreviewLeaveHandler(e) {
+  if (pointerMovingToPreviewTarget(e.relatedTarget)) return;
+  if (e.clientX !== 0 && e.clientY !== 0 && isPointerInPreviewZone(e.clientX, e.clientY)) return;
   scheduleHidePreview();
 }
 
@@ -313,46 +418,28 @@ function initPreviewPopoverHandlers() {
   if (!pop || pop.dataset.bound) return;
   pop.dataset.bound = "1";
 
+  pop.addEventListener("mouseenter", cancelHidePreview);
+  pop.addEventListener("mouseleave", popPreviewLeaveHandler);
+
   document.addEventListener(
-    "wheel",
+    "mousemove",
     (e) => {
-      if (!pop.classList.contains("visible") || !activePreviewCard) return;
-      const scroll = pop.querySelector(".preview-scroll");
-      if (!scroll) return;
-
-      const cardRect = activePreviewCard.getBoundingClientRect();
-      const popRect = pop.getBoundingClientRect();
-      const x = e.clientX;
-      const y = e.clientY;
-      const overCard =
-        x >= cardRect.left && x <= cardRect.right && y >= cardRect.top && y <= cardRect.bottom;
-      const overPop =
-        x >= popRect.left && x <= popRect.right && y >= popRect.top && y <= popRect.bottom;
-      if (!overCard && !overPop) return;
-
-      const maxScroll = scroll.scrollHeight - scroll.clientHeight;
-      if (maxScroll <= 0) return;
-      e.preventDefault();
-      scroll.scrollTop = Math.max(0, Math.min(maxScroll, scroll.scrollTop + e.deltaY));
+      if (!pop.classList.contains("visible")) return;
+      if (isPointerInPreviewZone(e.clientX, e.clientY)) cancelHidePreview();
+      else scheduleHidePreview();
     },
-    { passive: false, capture: true }
+    { passive: true }
   );
 
+  document.documentElement.addEventListener("mouseleave", (e) => {
+    if (!e.relatedTarget && pop.classList.contains("visible")) hideCategoryPreview();
+  });
 }
 
 function enterSubcategory(topKey, key, sub, subPath) {
   hideCategoryPreview();
   touchPreviewCard = null;
-  const newPath = subPath.concat(key);
-  if (sub.subcategories) {
-    navStack.push({ screen: "sub", topKey, subPath: newPath, label: sub.label });
-    buildBreadcrumb();
-    showSubScreen(topKey, newPath);
-  } else {
-    navStack.push({ screen: "items", topKey, subPath: newPath, label: sub.label });
-    buildBreadcrumb();
-    showItemsScreen(sub.label, topKey, newPath);
-  }
+  proceedFromPath(topKey, subPath.concat(key));
 }
 
 function handleSubCardActivate(card, topKey, key, sub, subPath) {
@@ -415,9 +502,27 @@ function showScreen(id) {
 function navigate(key, label) {
   hideCategoryPreview();
   touchPreviewCard = null;
-  navStack = [{ screen: "sub", topKey: key, subPath: [], label }];
+  navStack = [{ screen: "sub", topKey: key, subPath: [], label: DATA[key].label }];
+  const dest = descendToDestination(key, []);
+
+  if (dest.type === "items") {
+    navStack.push({ screen: "items", topKey: key, subPath: dest.path, label: dest.label });
+    buildBreadcrumb();
+    showItemsScreen(dest.label, key, dest.path);
+    return;
+  }
+
+  if (dest.path.length > 0) {
+    navStack.push({
+      screen: "sub",
+      topKey: key,
+      subPath: dest.path,
+      label: resolveNode(key, dest.path).label,
+    });
+  }
+
   buildBreadcrumb();
-  showSubScreen(key, []);
+  showSubScreen(key, dest.path);
 }
 
 function showSubScreen(topKey, subPath) {
@@ -715,15 +820,12 @@ document.addEventListener("click", (e) => {
   }
 });
 
-window.addEventListener(
-  "scroll",
-  () => {
-    const pop = document.getElementById("categoryPreview");
-    if (pop?.classList.contains("visible")) hideCategoryPreview();
-  },
-  { passive: true }
-);
-window.addEventListener("resize", hideCategoryPreview);
+window.addEventListener("scroll", onPreviewViewportChange, { passive: true });
+window.addEventListener("resize", () => {
+  const pop = document.getElementById("categoryPreview");
+  if (pop?.classList.contains("visible")) onPreviewViewportChange();
+  else hideCategoryPreview();
+});
 
 document.querySelectorAll("#screen-top .choice-card").forEach((card) => {
   card.addEventListener("keydown", (e) => {
