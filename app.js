@@ -1,0 +1,752 @@
+let navStack = [];
+let currentColor = "pink";
+let currentCategoryPalette = "coral";
+let currentItems = [];
+let confirmedInCategory = new Set();
+let currentCategorySession = null;
+let highlightItemName = null;
+let globalSearchIndex = [];
+let activePreviewCard = null;
+let touchPreviewCard = null;
+let previewHideTimer = null;
+
+const PALETTE = ["coral", "amber", "teal", "plum", "sky", "rose", "lime", "terracotta", "mint", "sage"];
+const canHoverPreview = window.matchMedia("(hover: hover)").matches;
+const isCoarsePointer = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+const PREVIEW_EXT_MAX_H = 220;
+
+function escapeHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function paletteClassForKey(key) {
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0;
+  return "cat-" + PALETTE[Math.abs(h) % PALETTE.length];
+}
+
+function sortByLabel(entries) {
+  return [...entries].sort((a, b) => a[1].label.localeCompare(b[1].label, undefined, { sensitivity: "base" }));
+}
+
+function sortItems(items) {
+  return [...items].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+}
+
+function itemSlug(name) {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+function categorySessionKey(topKey, subPath) {
+  return topKey + "|" + subPath.join("/");
+}
+
+function resolveNode(topKey, subPath) {
+  let node = DATA[topKey];
+  for (const key of subPath) {
+    node = node.subcategories[key];
+  }
+  return node;
+}
+
+function pathLabels(topKey, subPath) {
+  const labels = [DATA[topKey].label];
+  let node = DATA[topKey];
+  for (const key of subPath) {
+    node = node.subcategories[key];
+    labels.push(node.label);
+  }
+  return labels;
+}
+
+function initHomeCounts() {
+  document.getElementById("food-type-count").textContent =
+    Object.keys(DATA["food-type"].subcategories).length + " categories";
+  document.getElementById("location-count").textContent =
+    Object.keys(DATA.location.subcategories).length + " locations";
+  document.getElementById("bought-prepped-count").textContent =
+    Object.keys(DATA["bought-prepped"].subcategories).length + " categories";
+}
+
+function buildGlobalSearchIndex() {
+  globalSearchIndex = [];
+  Object.keys(DATA).forEach((topKey) => {
+    const section = DATA[topKey];
+    function walk(node, subPath, labels) {
+      if (!node.subcategories) return;
+      Object.entries(node.subcategories).forEach(([key, sub]) => {
+        const newPath = subPath.concat(key);
+        const newLabels = labels.concat(sub.label);
+        if (sub.items) {
+          sortItems(sub.items).forEach((item) => {
+            globalSearchIndex.push({
+              name: item.name,
+              unit: item.unit,
+              location: item.location,
+              topKey,
+              subPath: newPath,
+              sectionLabel: section.label,
+              categoryLabel: sub.label,
+              path: newLabels.join(" › "),
+            });
+          });
+        }
+        if (sub.subcategories) walk(sub, newPath, newLabels);
+      });
+    }
+    walk({ subcategories: section.subcategories }, [], [section.label]);
+  });
+}
+
+function syncNavUI() {
+  const bc = document.getElementById("breadcrumb");
+  const backSub = document.getElementById("backBtnSub");
+  const backItems = document.getElementById("backBtnItems");
+  const activeScreen = document.querySelector(".screen.active")?.id;
+  const hasNav = navStack.length > 0;
+
+  let html = '<span class="crumb" onclick="showScreen(\'top\')">Home</span>';
+  navStack.forEach((item, i) => {
+    html += '<span class="sep">›</span>';
+    if (i < navStack.length - 1) {
+      html += '<span class="crumb" onclick="navTo(' + i + ')">' + escapeHtml(item.label) + "</span>";
+    } else {
+      html += '<span class="crumb active">' + escapeHtml(item.label) + "</span>";
+    }
+  });
+  if (bc) bc.innerHTML = html;
+
+  if (backSub) backSub.classList.toggle("visible", hasNav && activeScreen === "screen-sub");
+  if (backItems) backItems.classList.toggle("visible", hasNav && activeScreen === "screen-items");
+}
+
+function buildBreadcrumb() {
+  syncNavUI();
+}
+
+function getSubGroup(topKey, subPath) {
+  return resolveNode(topKey, subPath).subcategories || {};
+}
+
+function subScreenSubtitle(topKey, subPath) {
+  if (subPath.length === 0) return DATA[topKey].subtitle;
+  if (topKey === "location" && subPath.length === 1) {
+    return "Choose a category in this location.";
+  }
+  if (topKey === "food-type" && subPath.length === 1) {
+    return "Choose a subcategory from the inventory sheet.";
+  }
+  if (topKey === "bought-prepped" && subPath[0] === "bought" && subPath.length === 1) {
+    return "Choose a category to browse bought items.";
+  }
+  if (topKey === "bought-prepped" && subPath[0] === "bought" && subPath.length === 2) {
+    return "Choose a subcategory from the inventory sheet.";
+  }
+  return "Choose a category.";
+}
+
+function choiceCardClass(topKey, subPath, key, data) {
+  const depth = subPath.length;
+  if (depth === 0) return "choice-card " + data.color;
+  if (topKey === "bought-prepped" && subPath[0] === "bought" && depth === 1) {
+    return "choice-card " + data.color;
+  }
+  return "choice-card sub-category-card " + paletteClassForKey(key);
+}
+
+function subCardCount(sub) {
+  if (sub.subcategories) {
+    const n = Object.keys(sub.subcategories).length;
+    return n + " categor" + (n !== 1 ? "ies" : "y");
+  }
+  const n = sub.items.length;
+  return n + " item" + (n !== 1 ? "s" : "");
+}
+
+/** Labels for the next level only: child categories or items in this card. */
+function getNextLevelPreview(sub) {
+  if (sub.subcategories && Object.keys(sub.subcategories).length > 0) {
+    return sortByLabel(Object.entries(sub.subcategories)).map(([, child]) => child.label);
+  }
+  if (sub.items && sub.items.length > 0) {
+    return sortItems(sub.items).map((item) => item.name);
+  }
+  return [];
+}
+
+function clearPreviewPageExtension() {
+  document.body.style.paddingBottom = "";
+}
+
+function applyPreviewPageExtension(anchor, extH) {
+  clearPreviewPageExtension();
+  const rect = anchor.getBoundingClientRect();
+  const dropBottom = rect.bottom - 1 + extH;
+  const overflow = Math.ceil(dropBottom - window.innerHeight + 24);
+  if (overflow <= 0) return;
+
+  document.body.style.paddingBottom = overflow + "px";
+}
+
+function cancelHidePreview() {
+  if (previewHideTimer) {
+    clearTimeout(previewHideTimer);
+    previewHideTimer = null;
+  }
+}
+
+function scheduleHidePreview() {
+  cancelHidePreview();
+  previewHideTimer = setTimeout(hideCategoryPreview, 150);
+}
+
+function hideCategoryPreview() {
+  cancelHidePreview();
+  const pop = document.getElementById("categoryPreview");
+  if (pop) {
+    pop.classList.remove("visible", "preview-attached");
+    pop.setAttribute("aria-hidden", "true");
+  }
+  if (activePreviewCard) {
+    activePreviewCard.classList.remove("preview-source-open");
+  }
+  activePreviewCard = null;
+  clearPreviewPageExtension();
+}
+
+function showCategoryPreview(anchor, sub) {
+  const pop = document.getElementById("categoryPreview");
+  if (!pop) return;
+
+  const entries = getNextLevelPreview(sub);
+  if (entries.length === 0) return;
+
+  const listHtml = entries.map((label) => "<li>" + escapeHtml(label) + "</li>").join("");
+  const heading =
+    sub.subcategories && Object.keys(sub.subcategories).length > 0 ? "Includes" : "Items";
+
+  pop.innerHTML =
+    '<div class="preview-heading">' +
+    escapeHtml(heading) +
+    '</div><div class="preview-scroll"><ul>' +
+    listHtml +
+    "</ul></div>";
+
+  pop.classList.add("visible", "preview-attached");
+  pop.setAttribute("aria-hidden", "false");
+  pop.style.visibility = "hidden";
+
+  const rect = anchor.getBoundingClientRect();
+  const width = rect.width;
+  let left = rect.left;
+  const top = rect.bottom;
+  const extH = PREVIEW_EXT_MAX_H;
+
+  if (left + width > window.innerWidth - 8) left = window.innerWidth - width - 8;
+  if (left < 8) left = 8;
+
+  pop.style.width = width + "px";
+  pop.style.height = extH + "px";
+  pop.style.maxHeight = extH + "px";
+  pop.style.top = top + "px";
+  pop.style.left = left + "px";
+  pop.style.visibility = "visible";
+
+  if (activePreviewCard && activePreviewCard !== anchor) {
+    activePreviewCard.classList.remove("preview-source-open");
+  }
+  activePreviewCard = anchor;
+  anchor.classList.add("preview-source-open");
+
+  layoutPreviewScroll(pop, extH, anchor);
+}
+
+function layoutPreviewScroll(pop, boxHeight, anchor) {
+  const apply = () => {
+    const scroll = pop.querySelector(".preview-scroll");
+    const heading = pop.querySelector(".preview-heading");
+    if (!scroll) return;
+
+    const chrome = (heading?.offsetHeight || 0) + 20;
+    const scrollH = Math.max(64, boxHeight - chrome);
+
+    scroll.style.flex = "none";
+    scroll.style.height = scrollH + "px";
+    scroll.style.maxHeight = scrollH + "px";
+    scroll.style.overflowY = "scroll";
+    scroll.scrollTop = 0;
+
+    if (anchor) applyPreviewPageExtension(anchor, boxHeight);
+  };
+
+  requestAnimationFrame(() => requestAnimationFrame(apply));
+}
+
+function isPointerOverPreview(clientX, clientY) {
+  const pop = document.getElementById("categoryPreview");
+  if (!pop?.classList.contains("visible")) return false;
+  const r = pop.getBoundingClientRect();
+  return clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom;
+}
+
+function cardPreviewLeaveHandler(e) {
+  if (isPointerOverPreview(e.clientX, e.clientY)) return;
+  scheduleHidePreview();
+}
+
+function attachPreviewHandlers(card, sub) {
+  if (!canHoverPreview) return;
+
+  card.addEventListener("mouseenter", () => {
+    cancelHidePreview();
+    showCategoryPreview(card, sub);
+  });
+  card.addEventListener("mouseleave", cardPreviewLeaveHandler);
+}
+
+function initPreviewPopoverHandlers() {
+  const pop = document.getElementById("categoryPreview");
+  if (!pop || pop.dataset.bound) return;
+  pop.dataset.bound = "1";
+
+  document.addEventListener(
+    "wheel",
+    (e) => {
+      if (!pop.classList.contains("visible") || !activePreviewCard) return;
+      const scroll = pop.querySelector(".preview-scroll");
+      if (!scroll) return;
+
+      const cardRect = activePreviewCard.getBoundingClientRect();
+      const popRect = pop.getBoundingClientRect();
+      const x = e.clientX;
+      const y = e.clientY;
+      const overCard =
+        x >= cardRect.left && x <= cardRect.right && y >= cardRect.top && y <= cardRect.bottom;
+      const overPop =
+        x >= popRect.left && x <= popRect.right && y >= popRect.top && y <= popRect.bottom;
+      if (!overCard && !overPop) return;
+
+      const maxScroll = scroll.scrollHeight - scroll.clientHeight;
+      if (maxScroll <= 0) return;
+      e.preventDefault();
+      scroll.scrollTop = Math.max(0, Math.min(maxScroll, scroll.scrollTop + e.deltaY));
+    },
+    { passive: false, capture: true }
+  );
+
+}
+
+function enterSubcategory(topKey, key, sub, subPath) {
+  hideCategoryPreview();
+  touchPreviewCard = null;
+  const newPath = subPath.concat(key);
+  if (sub.subcategories) {
+    navStack.push({ screen: "sub", topKey, subPath: newPath, label: sub.label });
+    buildBreadcrumb();
+    showSubScreen(topKey, newPath);
+  } else {
+    navStack.push({ screen: "items", topKey, subPath: newPath, label: sub.label });
+    buildBreadcrumb();
+    showItemsScreen(sub.label, topKey, newPath);
+  }
+}
+
+function handleSubCardActivate(card, topKey, key, sub, subPath) {
+  if (isCoarsePointer) {
+    if (touchPreviewCard === card && card.dataset.previewOpen === "1") {
+      card.dataset.previewOpen = "0";
+      hideCategoryPreview();
+      enterSubcategory(topKey, key, sub, subPath);
+    } else {
+      if (touchPreviewCard && touchPreviewCard !== card) {
+        touchPreviewCard.dataset.previewOpen = "0";
+      }
+      showCategoryPreview(card, sub);
+      touchPreviewCard = card;
+      card.dataset.previewOpen = "1";
+    }
+    return;
+  }
+  enterSubcategory(topKey, key, sub, subPath);
+}
+
+function navTo(index) {
+  hideCategoryPreview();
+  navStack = navStack.slice(0, index + 1);
+  const item = navStack[navStack.length - 1];
+  if (item.screen === "sub") showSubScreen(item.topKey, item.subPath || []);
+  else if (item.screen === "items") {
+    showItemsScreen(item.label, item.topKey, item.subPath);
+  }
+}
+
+function goBack() {
+  hideCategoryPreview();
+  if (navStack.length === 0) return;
+  navStack.pop();
+  if (navStack.length === 0) {
+    showScreen("top");
+    return;
+  }
+  const item = navStack[navStack.length - 1];
+  if (item.screen === "sub") showSubScreen(item.topKey, item.subPath || []);
+  else if (item.screen === "items") {
+    showItemsScreen(item.label, item.topKey, item.subPath);
+  }
+}
+
+function showScreen(id) {
+  hideCategoryPreview();
+  document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
+  document.getElementById("screen-" + id).classList.add("active");
+  if (id === "top") {
+    navStack = [];
+    const g = document.getElementById("globalSearchInput");
+    if (g) g.value = "";
+    hideGlobalSearchResults();
+  }
+  syncNavUI();
+}
+
+function navigate(key, label) {
+  hideCategoryPreview();
+  touchPreviewCard = null;
+  navStack = [{ screen: "sub", topKey: key, subPath: [], label }];
+  buildBreadcrumb();
+  showSubScreen(key, []);
+}
+
+function showSubScreen(topKey, subPath) {
+  const data = DATA[topKey];
+  currentColor = data.color;
+  const subs = getSubGroup(topKey, subPath);
+  const parent = subPath.length ? resolveNode(topKey, subPath) : null;
+  const labels = pathLabels(topKey, subPath);
+
+  document.getElementById("sub-badge").innerHTML =
+    '<span class="section-badge ' + data.color + '">' + data.icon + " " + escapeHtml(labels.join(" › ")) + "</span>";
+  document.getElementById("sub-title").textContent = parent ? parent.label : data.label;
+  document.getElementById("sub-subtitle").textContent = subScreenSubtitle(topKey, subPath);
+
+  const grid = document.getElementById("sub-grid");
+  grid.innerHTML = "";
+
+  sortByLabel(Object.entries(subs)).forEach(([key, sub]) => {
+    const cardClass = choiceCardClass(topKey, subPath, key, data);
+    const iconClass = cardClass.includes("sub-category-card") ? paletteClassForKey(key) : data.color;
+    const card = document.createElement("div");
+    card.className = cardClass;
+    card.tabIndex = 0;
+    card.role = "button";
+    card.innerHTML =
+      '<div class="card-icon ' + iconClass + '">' + sub.icon + "</div>" +
+      '<div class="card-label">' + escapeHtml(sub.label) + "</div>" +
+      '<div class="card-count">' + subCardCount(sub) + "</div>";
+
+    card.onclick = () => handleSubCardActivate(card, topKey, key, sub, subPath);
+    card.onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        card.click();
+      }
+    };
+    attachPreviewHandlers(card, sub);
+    grid.appendChild(card);
+  });
+
+  document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
+  document.getElementById("screen-sub").classList.add("active");
+  syncNavUI();
+}
+
+function updateConfirmCounter() {
+  const el = document.getElementById("itemsConfirmCounter");
+  if (!el) return;
+  const total = currentItems.length;
+  const confirmed = confirmedInCategory.size;
+  el.textContent = confirmed + " / " + total + " items confirmed";
+  el.classList.toggle("visible", total > 0);
+}
+
+function showItemsScreen(label, topKey, subPath, scrollToName) {
+  const data = DATA[topKey];
+  const sub = resolveNode(topKey, subPath);
+  currentColor = data.color;
+  currentCategoryPalette = paletteClassForKey(subPath[subPath.length - 1] || "");
+  currentItems = sortItems(sub.items);
+
+  const session = categorySessionKey(topKey, subPath);
+  if (currentCategorySession !== session) {
+    confirmedInCategory = new Set();
+    currentCategorySession = session;
+  }
+
+  highlightItemName = scrollToName || null;
+
+  const badgeLabel = pathLabels(topKey, subPath).join(" › ");
+  document.getElementById("items-badge").innerHTML =
+    '<span class="section-badge ' + data.color + '">' + data.icon + " " + escapeHtml(badgeLabel) + "</span>";
+  document.getElementById("items-title").textContent = sub.label;
+  document.getElementById("items-subtitle").textContent =
+    currentItems.length + " item" + (currentItems.length !== 1 ? "s" : "") + " in this category";
+
+  const searchInput = document.getElementById("searchInput");
+  if (searchInput) searchInput.value = "";
+  renderItems(currentItems);
+  updateConfirmCounter();
+
+  document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
+  document.getElementById("screen-items").classList.add("active");
+  syncNavUI();
+
+  if (highlightItemName) {
+    requestAnimationFrame(() => scrollToHighlightedItem());
+  }
+}
+
+function scrollToHighlightedItem() {
+  const slug = itemSlug(highlightItemName);
+  const card = document.querySelector('.item-card[data-item-slug="' + slug + '"]');
+  if (card) {
+    card.classList.add("highlight-flash");
+    card.scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(() => card.classList.remove("highlight-flash"), 2500);
+  }
+  highlightItemName = null;
+}
+
+function stockTagHtml(isConfirmed) {
+  if (isConfirmed) {
+    return '<span class="stock-tag in-stock">In stock</span>';
+  }
+  return '<span class="stock-tag needs-restocking">Needs restocking</span>';
+}
+
+function applyStockState(card, isConfirmed) {
+  card.classList.toggle("confirmed", isConfirmed);
+  const tag = card.querySelector(".stock-tag");
+  if (tag) {
+    tag.className = "stock-tag " + (isConfirmed ? "in-stock" : "needs-restocking");
+    tag.textContent = isConfirmed ? "In stock" : "Needs restocking";
+  }
+  const btn = card.querySelector(".confirm-btn");
+  if (btn) {
+    btn.classList.toggle("checked", isConfirmed);
+    btn.setAttribute("aria-pressed", isConfirmed ? "true" : "false");
+  }
+}
+
+function toggleItemConfirmed(itemName, card) {
+  if (confirmedInCategory.has(itemName)) confirmedInCategory.delete(itemName);
+  else confirmedInCategory.add(itemName);
+  applyStockState(card, confirmedInCategory.has(itemName));
+  updateConfirmCounter();
+}
+
+function renderItems(items) {
+  const grid = document.getElementById("items-grid");
+  const none = document.getElementById("no-results");
+  grid.innerHTML = "";
+
+  if (items.length === 0) {
+    none.style.display = "block";
+    updateConfirmCounter();
+    return;
+  }
+  none.style.display = "none";
+
+  const palette = currentCategoryPalette;
+
+  sortItems(items).forEach((item) => {
+    const card = document.createElement("article");
+    const slug = itemSlug(item.name);
+    const isConfirmed = confirmedInCategory.has(item.name);
+    card.className = "item-card " + palette + (isConfirmed ? " confirmed" : "");
+    card.dataset.itemSlug = slug;
+
+    let meta =
+      '<div class="item-meta"><span>Unit:</span> ' + escapeHtml(item.unit) + "</div>" +
+      '<div class="item-meta"><span>Location:</span> ' + escapeHtml(item.location) + "</div>";
+    if (item.prepDate !== undefined) {
+      meta += '<div class="item-meta"><span>Prep date:</span> ' + escapeHtml(item.prepDate || "____") + "</div>";
+    }
+    if (item.prepTime !== undefined) {
+      meta += '<div class="item-meta"><span>Prep time:</span> ' + escapeHtml(item.prepTime || "____") + "</div>";
+    }
+
+    card.innerHTML =
+      '<button type="button" class="confirm-btn' +
+      (isConfirmed ? " checked" : "") +
+      '" aria-label="Confirm in stock" aria-pressed="' +
+      (isConfirmed ? "true" : "false") +
+      '">✓</button>' +
+      '<div class="item-list-content">' +
+      '<div class="item-card-body">' +
+      stockTagHtml(isConfirmed) +
+      '<div class="item-name">' +
+      escapeHtml(item.name) +
+      "</div></div>" +
+      '<div class="item-card-footer ' +
+      palette +
+      '">' +
+      meta +
+      "</div></div>";
+
+    const btn = card.querySelector(".confirm-btn");
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleItemConfirmed(item.name, card);
+    });
+
+    grid.appendChild(card);
+  });
+
+  updateConfirmCounter();
+}
+
+function filterItems() {
+  const q = document.getElementById("searchInput").value.toLowerCase().trim();
+  if (!q) {
+    renderItems(currentItems);
+    return;
+  }
+  renderItems(
+    currentItems.filter(
+      (i) =>
+        i.name.toLowerCase().includes(q) ||
+        (i.location && i.location.toLowerCase().includes(q)) ||
+        (i.unit && i.unit.toLowerCase().includes(q))
+    )
+  );
+}
+
+function hideGlobalSearchResults() {
+  const box = document.getElementById("globalSearchResults");
+  if (box) {
+    box.innerHTML = "";
+    box.classList.remove("visible");
+  }
+}
+
+function filterGlobalSearch() {
+  const input = document.getElementById("globalSearchInput");
+  const box = document.getElementById("globalSearchResults");
+  if (!input || !box) return;
+
+  const q = input.value.toLowerCase().trim();
+  if (!q) {
+    hideGlobalSearchResults();
+    return;
+  }
+
+  const matches = globalSearchIndex
+    .filter(
+      (e) =>
+        e.name.toLowerCase().includes(q) ||
+        e.categoryLabel.toLowerCase().includes(q) ||
+        e.location.toLowerCase().includes(q) ||
+        e.path.toLowerCase().includes(q)
+    )
+    .slice(0, 12);
+
+  if (matches.length === 0) {
+    box.innerHTML = '<div class="global-search-empty">No items found</div>';
+    box.classList.add("visible");
+    return;
+  }
+
+  box.innerHTML = matches
+    .map(
+      (e, i) =>
+        '<button type="button" class="global-search-row" data-idx="' +
+        i +
+        '">' +
+        '<span class="gs-name">' +
+        escapeHtml(e.name) +
+        "</span>" +
+        '<span class="gs-meta">' +
+        escapeHtml(e.categoryLabel) +
+        " · " +
+        escapeHtml(e.location) +
+        "</span></button>"
+    )
+    .join("");
+  box.classList.add("visible");
+
+  box.querySelectorAll(".global-search-row").forEach((row, i) => {
+    row.onclick = () => openSearchResult(matches[i]);
+  });
+}
+
+function openSearchResult(entry) {
+  hideGlobalSearchResults();
+  const g = document.getElementById("globalSearchInput");
+  if (g) g.value = entry.name;
+
+  const { topKey, subPath, categoryLabel, name } = entry;
+  currentColor = DATA[topKey].color;
+
+  navStack = [{ screen: "sub", topKey, subPath: [], label: DATA[topKey].label }];
+  for (let i = 0; i < subPath.length - 1; i++) {
+    const partial = subPath.slice(0, i + 1);
+    navStack.push({
+      screen: "sub",
+      topKey,
+      subPath: partial,
+      label: resolveNode(topKey, partial).label,
+    });
+  }
+  navStack.push({ screen: "items", topKey, subPath, label: categoryLabel });
+  buildBreadcrumb();
+  showItemsScreen(categoryLabel, topKey, subPath, name);
+}
+
+document.addEventListener("click", (e) => {
+  const wrap = document.querySelector(".home-search-wrap");
+  if (wrap && !wrap.contains(e.target)) hideGlobalSearchResults();
+  if (isCoarsePointer && touchPreviewCard && !e.target.closest(".sub-category-card") && !e.target.closest("#categoryPreview")) {
+    touchPreviewCard.dataset.previewOpen = "0";
+    touchPreviewCard = null;
+    hideCategoryPreview();
+  }
+});
+
+window.addEventListener(
+  "scroll",
+  () => {
+    const pop = document.getElementById("categoryPreview");
+    if (pop?.classList.contains("visible")) hideCategoryPreview();
+  },
+  { passive: true }
+);
+window.addEventListener("resize", hideCategoryPreview);
+
+document.querySelectorAll("#screen-top .choice-card").forEach((card) => {
+  card.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") card.click();
+  });
+});
+
+const globalInput = document.getElementById("globalSearchInput");
+if (globalInput) {
+  globalInput.addEventListener("input", filterGlobalSearch);
+  globalInput.addEventListener("focus", filterGlobalSearch);
+}
+
+function initHomePreviewHandlers() {
+  if (!canHoverPreview) return;
+  const keys = ["food-type", "location", "bought-prepped"];
+  document.querySelectorAll("#screen-top .choice-card").forEach((card, i) => {
+    const topKey = keys[i];
+    if (topKey && DATA[topKey]) attachPreviewHandlers(card, DATA[topKey]);
+  });
+}
+
+buildGlobalSearchIndex();
+initHomeCounts();
+initPreviewPopoverHandlers();
+initHomePreviewHandlers();
